@@ -82,7 +82,7 @@ const SHADES: Record<string, { tile: number; dots: [number, number, string][] }>
 };
 type Shade = keyof typeof SHADES;
 // Scales the renderer can tile exactly; other sizes blur the dot patterns into grey
-export const ICON_SIZES = { current: 125, big: 200, day: 80 } as const;
+export const ICON_SIZES = { current: 125, big: 200, day: 80, compact: 100 } as const;
 
 export function iconDefs() {
 	const patterns = Object.values(ICON_SIZES).flatMap((size) =>

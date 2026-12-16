@@ -59,6 +59,16 @@ function rainChance(forecast: Forecast) {
 	return Math.max(0, ...rain.filter((_, index) => times[index].startsWith(today)).map((probability) => probability ?? 0));
 }
 
+function rainBadge(chance: number, x: number, y: number) {
+	if (chance < MIN_RAIN) return "";
+	const label = `${chance}%`;
+	return [
+		`<rect x="${x}" y="${y}" width="${Math.round(boldWidth(label, 14) + 38)}" height="26" rx="13" fill="${INK.blue}"/>`,
+		`<path d="M${x + 15} ${y + 5} q2 4 4 6 a5.6 5.6 0 1 1 -8 0 q2 -2 4 -6 Z" fill="${INK.white}"/>`,
+		text(x + 26, y + 18, 14, label, { bold: true, color: INK.white }),
+	].join("");
+}
+
 function dateAndWeather(config: MyDayConfig, forecast: Forecast) {
 	const { current, daily } = forecast;
 	const locale = config.unit === "fahrenheit" ? "en-US" : "en-GB";
@@ -68,30 +78,20 @@ function dateAndWeather(config: MyDayConfig, forecast: Forecast) {
 	const weekdayWidth = Math.round(weekday.length * 9.2 + 39);
 
 	const temperature = degrees(current.temperature_2m);
-	const size = Math.min(76, Math.floor(106 / boldWidth(temperature, 1)));
-	const pillX = Math.round(MARGIN + boldWidth(temperature, size) + 8);
+	const size = Math.min(76, Math.floor(125 / boldWidth(temperature, 1)));
+	const iconX = MARGIN + boldWidth(temperature, size) + 8;
 	const [low, high] = [degrees(daily.temperature_2m_min[0]), degrees(daily.temperature_2m_max[0])];
 	const rangeWidth = Math.round(boldWidth(`${low} / ${high}`, 14) + 24);
-	const rain = rainChance(forecast);
-	const rainy = rain >= MIN_RAIN;
-	const rangeY = rainy ? 114 : 130;
-	const rainX = pillX - 1;
 
 	return [
-		`<rect x="${MARGIN}" y="40" width="${weekdayWidth}" height="26" rx="13" fill="${INK.yellow}" stroke="${INK.black}" stroke-width="2"/>`,
-		`<text x="${MARGIN + 20}" y="58" font-family="${MONO_FONT}" font-size="12" font-weight="bold" letter-spacing="2">${weekday}</text>`,
-		text(MARGIN, 94, 25, formatDay(day, { day: "numeric", month: "long" }, locale), { bold: true }),
-		text(MARGIN - 3, 170, size, temperature, { bold: true }),
-		`<rect x="${pillX}" y="${rangeY}" width="${rangeWidth}" height="24" rx="12" fill="${INK.white}" stroke="${INK.black}" stroke-width="2"/>`,
-		text(pillX + rangeWidth / 2, rangeY + 17, 14, `<tspan fill="${INK.blue}">${low}</tspan> / <tspan fill="${INK.red}">${high}</tspan>`, { bold: true, anchor: "middle" }),
-		rainy
-			? [
-					`<rect x="${rainX}" y="145" width="${Math.round(boldWidth(`${rain}%`, 14) + 38)}" height="26" rx="13" fill="${INK.blue}"/>`,
-					`<path d="M${rainX + 15} 150 q2 4 4 6 a5.6 5.6 0 1 1 -8 0 q2 -2 4 -6 Z" fill="${INK.white}"/>`,
-					text(rainX + 26, 163, 14, `${rain}%`, { bold: true, color: INK.white }),
-				].join("")
-			: "",
-		weatherIcon(current.weather_code, current.is_day === 1, 250, 58, ICON_SIZES.current),
+		`<rect x="${MARGIN}" y="17" width="${weekdayWidth}" height="26" rx="13" fill="${INK.yellow}" stroke="${INK.black}" stroke-width="2"/>`,
+		`<text x="${MARGIN + 20}" y="35" font-family="${MONO_FONT}" font-size="12" font-weight="bold" letter-spacing="2">${weekday}</text>`,
+		text(MARGIN, 70, 25, formatDay(day, { day: "numeric", month: "long" }, locale), { bold: true }),
+		text(MARGIN - 3, 150, size, temperature, { bold: true }),
+		weatherIcon(current.weather_code, current.is_day === 1, iconX, 75, ICON_SIZES.compact),
+		`<rect x="${MARGIN}" y="173" width="${rangeWidth}" height="24" rx="12" fill="${INK.white}" stroke="${INK.black}" stroke-width="2"/>`,
+		text(MARGIN + rangeWidth / 2, 190, 14, `<tspan fill="${INK.blue}">${low}</tspan> / <tspan fill="${INK.red}">${high}</tspan>`, { bold: true, anchor: "middle" }),
+		rainBadge(rainChance(forecast), MARGIN + rangeWidth + 9, 172),
 	].join("");
 }
 
