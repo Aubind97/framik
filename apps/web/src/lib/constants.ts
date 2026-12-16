@@ -56,6 +56,14 @@ export const WIDGETS = {
 		description: "Display the current and forecasted weather",
 		requires: undefined,
 	},
+	my_day: {
+		disabled: false,
+		name: "My day",
+		logoLight: "/logos/my_day_light.svg",
+		logoDark: "/logos/my_day_dark.svg",
+		description: "The date, the next hours of weather and a calendar of the goals you reach",
+		requires: undefined,
+	},
 } as const;
 
 export const INTEGRATIONS = {

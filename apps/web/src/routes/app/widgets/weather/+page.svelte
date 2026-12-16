@@ -1,17 +1,16 @@
 <script lang="ts">
-import { MapPin } from "@lucide/svelte";
 import { createQuery } from "@tanstack/svelte-query";
 import { mode as theme } from "mode-watcher";
 import { getFrameScheduleQueryOptions } from "#lib/api/fetch/frame.ts";
-import { getWeatherLocationsQueryOptions, getWeatherPreviewQueryOptions } from "#lib/api/fetch/weather.ts";
-import { Input } from "#lib/components/ui/input/index.ts";
+import { getWeatherPreviewQueryOptions } from "#lib/api/fetch/weather.ts";
 import Label from "#lib/components/ui/label/label.svelte";
 import * as Select from "#lib/components/ui/select/index.ts";
 import FrameControls from "#lib/components/utils/frame-controls.svelte";
+import LocationPicker from "#lib/components/utils/location-picker.svelte";
 import Widget from "#lib/components/widgets/core/widget.svelte";
 import { WIDGETS } from "#lib/constants.ts";
 import type { Frame } from "#lib/server/db/types.ts";
-import { TEMPERATURE_UNITS, WEATHER_FORECASTS, type WeatherConfig, type WeatherLocation } from "#lib/weather.ts";
+import { locationOf, TEMPERATURE_UNITS, WEATHER_FORECASTS, type WeatherConfig, type WeatherLocation } from "#lib/weather.ts";
 
 const WIDGET = WIDGETS.weather;
 const id = $props.id();
@@ -19,17 +18,9 @@ const id = $props.id();
 let location = $state<WeatherLocation | undefined>(undefined);
 let unit = $state<WeatherConfig["unit"]>("celsius");
 let forecast = $state<WeatherConfig["forecast"]>("hours");
-let search = $state("");
-let submittedSearch = $state("");
 let selectedFrame = $state<Frame | undefined>(undefined);
 
 const config = $derived<WeatherConfig | undefined>(location && { ...location, unit, forecast });
-const locationsQuery = createQuery(() => ({
-	...getWeatherLocationsQueryOptions({ q: submittedSearch }),
-	enabled: submittedSearch.length >= 2,
-	// Keeps the last suggestions on screen while the next ones load
-	placeholderData: (previous) => previous,
-}));
 const previewQuery = createQuery(() => ({
 	// biome-ignore lint/style/noNonNullAssertion: can't be null since the query will be disabled
 	...getWeatherPreviewQueryOptions(config!),
@@ -47,24 +38,9 @@ const schedule = $derived(scheduleQuery.data?.widget === "weather" ? { ...schedu
 const scheduledConfig = $derived(schedule && JSON.stringify(schedule.config));
 const preview = $derived(!config || previewQuery.isError ? null : previewQuery.data);
 
-const describe = (place: WeatherLocation) => [place.region, place.country].filter(Boolean).join(", ");
-
-function pickLocation(place: WeatherLocation) {
-	location = place;
-	search = "";
-	submittedSearch = "";
-}
-
-$effect(() => {
-	const next = search.trim();
-	const timer = setTimeout(() => (submittedSearch = next), 300);
-	return () => clearTimeout(timer);
-});
-
 $effect(() => {
 	if (!scheduledConfig) return;
-	const { unit: scheduledUnit, forecast: scheduledForecast, ...place }: WeatherConfig = JSON.parse(scheduledConfig);
-	location = place;
+	const { unit: scheduledUnit, forecast: scheduledForecast }: WeatherConfig = JSON.parse(scheduledConfig);
 	unit = scheduledUnit;
 	forecast = scheduledForecast;
 });
@@ -100,35 +76,7 @@ $effect(() => {
             <aside class="p-4 border rounded min-w-64 lg:w-72 flex flex-col gap-4 text-sm">
                 <h1 class="font-bold text-base">Settings</h1>
 
-                <div class="flex flex-col gap-2">
-                    <Label for="{id}-search">Location</Label>
-                    {#if location}
-                        <p class="flex items-center gap-2">
-                            <MapPin class="size-4 shrink-0" />
-                            <span><span class="font-medium">{location.name}</span> <span class="text-muted-foreground">{describe(location)}</span></span>
-                        </p>
-                    {/if}
-                    <div class="relative">
-                        <Input id="{id}-search" type="search" bind:value={search} placeholder={location ? "Change location" : "Type a city name"} autocomplete="off" />
-                        {#if submittedSearch.length >= 2 && locationsQuery.data?.length}
-                            <ul class="absolute top-full mt-1 z-10 w-full max-h-80 overflow-y-auto flex flex-col rounded-md border bg-popover text-popover-foreground shadow-md">
-                                {#each locationsQuery.data as place (`${place.latitude},${place.longitude}`)}
-                                    <li>
-                                        <button type="button" class="w-full text-left px-3 py-2 hover:bg-muted" onclick={() => pickLocation(place)}>
-                                            <span class="font-medium">{place.name}</span>
-                                            <span class="block text-xs text-muted-foreground">{describe(place)}</span>
-                                        </button>
-                                    </li>
-                                {/each}
-                            </ul>
-                        {/if}
-                    </div>
-                    {#if submittedSearch.length >= 2 && locationsQuery.isError}
-                        <p class="text-destructive">{locationsQuery.error.message}</p>
-                    {:else if submittedSearch.length >= 2 && locationsQuery.data?.length === 0}
-                        <p class="text-muted-foreground">No location found for "{submittedSearch}".</p>
-                    {/if}
-                </div>
+                <LocationPicker bind:location frame={selectedFrame} scheduledLocation={locationOf(scheduleQuery.data?.config)} />
 
                 <div class="flex flex-col gap-2">
                     <Label for="{id}-unit">Unit</Label>

@@ -11,3 +11,10 @@ export const WEATHER_FORECASTS = {
 
 export type WeatherLocation = { name: string; region: string; country: string; latitude: number; longitude: number };
 export type WeatherConfig = WeatherLocation & { unit: keyof typeof TEMPERATURE_UNITS; forecast: keyof typeof WEATHER_FORECASTS };
+
+/** The location of a widget config, or undefined for widgets without one. */
+export function locationOf(config: object | null | undefined): WeatherLocation | undefined {
+	if (!config || !("latitude" in config)) return undefined;
+	const { name, region, country, latitude, longitude } = config as WeatherLocation;
+	return { name, region, country, latitude, longitude };
+}

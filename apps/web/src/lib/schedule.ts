@@ -1,11 +1,13 @@
 import { GITHUB_MODES, type GithubConfig } from "#lib/github.ts";
+import type { MyDayConfig } from "#lib/my-day.ts";
 import type { PresidentialConfig } from "#lib/presidential.ts";
 import type { WeatherConfig } from "#lib/weather.ts";
 
 export type ScheduledWidget =
 	| { widget: "github"; config: GithubConfig }
 	| { widget: "presidential_2027"; config: PresidentialConfig }
-	| { widget: "weather"; config: WeatherConfig };
+	| { widget: "weather"; config: WeatherConfig }
+	| { widget: "my_day"; config: MyDayConfig };
 export type Refresh = "Daily" | "Hourly";
 
 export function scheduleRefresh(schedule: ScheduledWidget): Refresh {
@@ -15,6 +17,7 @@ export function scheduleRefresh(schedule: ScheduledWidget): Refresh {
 		case "presidential_2027":
 			return "Daily";
 		case "weather":
+		case "my_day":
 			return "Hourly";
 	}
 }

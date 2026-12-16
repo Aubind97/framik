@@ -1,10 +1,11 @@
 import { toMeasuredColorsNode } from "@framik/shared/node";
 import { getLogger } from "@logtape/logtape";
-import { eq } from "drizzle-orm";
+import { and, eq, lte } from "drizzle-orm";
 import { Elysia, t } from "elysia";
-import { pushImageToDaemon } from "#lib/server/daemon.ts";
+import { clearDaemon, pushImageToDaemon, refreshDaemon } from "#lib/server/daemon.ts";
 import { frameSchedule } from "#lib/server/db/frame-schedule.schema.ts";
 import { db } from "#lib/server/db/index.ts";
+import { frameQueue } from "#lib/server/frame-queue.ts";
 
 const logger = getLogger(["@framik", "api", "daemon"]);
 
@@ -42,17 +43,19 @@ export const daemonRoutes = new Elysia({ prefix: "/daemon" })
 	)
 	.post(
 		"/frame/push",
-		async ({ body }) => {
-			await pushImageToDaemon(body.daemonUrl, body.image)
-				.then(async (res) => {
-					logger.info`Image push response: ${res}`;
-					// A manual push replaces whatever widget the frame was scheduled with
-					if (body.frameId) await db.delete(frameSchedule).where(eq(frameSchedule.frameId, body.frameId));
-				})
-				.catch((error) => {
-					logger.error`Image push error: ${error}`;
-					return null;
+		async ({ body, status }) => {
+			const { daemonUrl, frameId, image } = body;
+			const requestedAt = new Date();
+			try {
+				await frameQueue.push(daemonUrl, async () => {
+					await pushImageToDaemon(daemonUrl, image);
+					// A manual push replaces whatever widget the frame was scheduled with, unless it was scheduled again since
+					if (frameId) await db.delete(frameSchedule).where(and(eq(frameSchedule.frameId, frameId), lte(frameSchedule.updatedAt, requestedAt)));
 				});
+			} catch (error) {
+				logger.error`Image push error: ${error}`;
+				return status("Bad Gateway", "Could not update the frame");
+			}
 		},
 		{
 			body: t.Object({
@@ -70,18 +73,13 @@ export const daemonRoutes = new Elysia({ prefix: "/daemon" })
 	)
 	.post(
 		"/frame/refresh",
-		async ({ body }) => {
-			const formattedUrl = `${body.daemonUrl}/frame/refresh`;
-
-			await fetch(formattedUrl, { method: "POST" })
-				.then((res) => res.text())
-				.then((res) => {
-					logger.info`Frame refresh response: ${res}`;
-				})
-				.catch((error) => {
-					logger.error`Frame refresh error: ${error}`;
-					return null;
-				});
+		async ({ body, status }) => {
+			try {
+				await frameQueue.push(body.daemonUrl, () => refreshDaemon(body.daemonUrl), { priority: "redraw" });
+			} catch (error) {
+				logger.error`Frame refresh error: ${error}`;
+				return status("Bad Gateway", "Could not refresh the frame");
+			}
 		},
 		{
 			body: t.Object({
@@ -91,18 +89,13 @@ export const daemonRoutes = new Elysia({ prefix: "/daemon" })
 	)
 	.post(
 		"/frame/clear",
-		async ({ body }) => {
-			const formattedUrl = `${body.daemonUrl}/frame/clear`;
-
-			await fetch(formattedUrl, { method: "POST" })
-				.then((res) => res.text())
-				.then((res) => {
-					logger.info`Image push response: ${res}`;
-				})
-				.catch((error) => {
-					logger.error`Image push error: ${error}`;
-					return null;
-				});
+		async ({ body, status }) => {
+			try {
+				await frameQueue.push(body.daemonUrl, () => clearDaemon(body.daemonUrl));
+			} catch (error) {
+				logger.error`Frame clear error: ${error}`;
+				return status("Bad Gateway", "Could not clear the frame");
+			}
 		},
 		{
 			body: t.Object({

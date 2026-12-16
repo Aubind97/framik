@@ -3,28 +3,30 @@ import { getLogger } from "@logtape/logtape";
 import { and, desc, eq } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { githubConfigSchema } from "#lib/api/routes/github.ts";
+import { myDayConfigSchema } from "#lib/api/routes/my-day.ts";
 import { presidentialConfigSchema } from "#lib/api/routes/presidential.ts";
-import { weatherConfigSchema } from "#lib/api/routes/weather.ts";
+import { locationSchema, weatherConfigSchema } from "#lib/api/routes/weather.ts";
 import { auth } from "#lib/auth.ts";
 import { validateGithubConfig } from "#lib/github.ts";
 import { frame } from "#lib/server/db/frame.schema.ts";
 import { frameSchedule } from "#lib/server/db/frame-schedule.schema.ts";
 import { db } from "#lib/server/db/index.ts";
-import { runFrameSchedule } from "#lib/server/frame-schedule.ts";
+import { queueFrameSchedule } from "#lib/server/frame-schedule.ts";
+import { locationOf } from "#lib/weather.ts";
 
 const logger = getLogger(["@framik", "api", "frames"]);
 
-/** The signed-in user's id when the frame belongs to their active organization. */
-async function getFrameUserId(headers: Headers, frameId: string) {
+/** The signed-in user's id and the frame's address when the frame belongs to their active organization. */
+async function getOwnedFrame(headers: Headers, frameId: string) {
 	const session = await auth.api.getSession({ headers });
 	const organizationId = session?.session.activeOrganizationId;
 	if (!organizationId) return null;
 
 	const [row] = await db
-		.select({ id: frame.id })
+		.select({ apiUrl: frame.apiUrl })
 		.from(frame)
 		.where(and(eq(frame.id, frameId), eq(frame.organizationId, organizationId)));
-	return row ? session.user.id : null;
+	return row ? { userId: session.user.id, apiUrl: row.apiUrl } : null;
 }
 
 export const frameRoutes = new Elysia({ prefix: "/frames" })
@@ -77,10 +79,18 @@ export const frameRoutes = new Elysia({ prefix: "/frames" })
 		},
 		{ params: t.Object({ id: t.String() }) },
 	)
+	.post(
+		"/:id/location",
+		async ({ params, body, request, status }) => {
+			if (!(await getOwnedFrame(request.headers, params.id))) return status("Not Found");
+			await db.update(frame).set({ location: body }).where(eq(frame.id, params.id));
+		},
+		{ params: t.Object({ id: t.String() }), body: locationSchema },
+	)
 	.get(
 		"/:id/schedule",
 		async ({ params, request, status }) => {
-			if (!(await getFrameUserId(request.headers, params.id))) return status("Not Found");
+			if (!(await getOwnedFrame(request.headers, params.id))) return status("Not Found");
 
 			const [schedule] = await db.select().from(frameSchedule).where(eq(frameSchedule.frameId, params.id));
 			return schedule ?? null;
@@ -90,20 +100,22 @@ export const frameRoutes = new Elysia({ prefix: "/frames" })
 	.post(
 		"/:id/schedule",
 		async ({ params, body, request, status }) => {
-			const userId = await getFrameUserId(request.headers, params.id);
-			if (!userId) return status("Not Found");
+			const owned = await getOwnedFrame(request.headers, params.id);
+			if (!owned) return status("Not Found");
 			const invalid = body.widget === "github" ? validateGithubConfig(body.config) : null;
 			if (invalid) return status("Bad Request", invalid);
 
-			const values = { userId, widget: body.widget, config: body.config, lastPushedAt: null, updatedAt: new Date() };
+			const values = { userId: owned.userId, widget: body.widget, config: body.config, lastPushedAt: null, updatedAt: new Date() };
 			await db
 				.insert(frameSchedule)
 				.values({ frameId: params.id, ...values })
 				.onConflictDoUpdate({ target: frameSchedule.frameId, set: values });
+			const location = locationOf(body.config);
+			if (location) await db.update(frame).set({ location }).where(eq(frame.id, params.id));
 			logger.info`Frame ${params.id} scheduled with ${body.widget}`;
 
 			try {
-				await runFrameSchedule(params.id);
+				await queueFrameSchedule(params.id, owned.apiUrl);
 			} catch (error) {
 				logger.error`First scheduled push to frame ${params.id} failed: ${error}`;
 				return status("Bad Gateway", "Schedule saved, but the first push failed. It will be retried shortly.");
@@ -115,6 +127,7 @@ export const frameRoutes = new Elysia({ prefix: "/frames" })
 				t.Object({ widget: t.Literal("github"), config: githubConfigSchema }),
 				t.Object({ widget: t.Literal("presidential_2027"), config: presidentialConfigSchema }),
 				t.Object({ widget: t.Literal("weather"), config: weatherConfigSchema }),
+				t.Object({ widget: t.Literal("my_day"), config: myDayConfigSchema }),
 			]),
 		},
 	);

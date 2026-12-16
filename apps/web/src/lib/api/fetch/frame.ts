@@ -1,5 +1,6 @@
 import type { FetchQueryOptions } from "@tanstack/svelte-query";
 import type { ScheduledWidget } from "#lib/schedule.ts";
+import type { WeatherLocation } from "#lib/weather.ts";
 import { getErrorMessage, getFetcher } from "./index.ts";
 
 export function getAllFramesQueryOptions(params: { organizationId: string }, fetch?: typeof globalThis.fetch) {
@@ -15,6 +16,10 @@ export function createFrame(body: { organizationId: string; name: string; apiUrl
 
 export function deleteFrame(id: string, fetch?: typeof globalThis.fetch) {
 	return getFetcher(fetch)("/api/frames/:id", { method: "DELETE", params: { id } });
+}
+
+export function saveFrameLocation(id: string, body: WeatherLocation, fetch?: typeof globalThis.fetch) {
+	return getFetcher(fetch)("/api/frames/:id/location", { method: "POST", params: { id }, body });
 }
 
 export function getFrameScheduleQueryOptions(params: { frameId: string }, fetch?: typeof globalThis.fetch) {
