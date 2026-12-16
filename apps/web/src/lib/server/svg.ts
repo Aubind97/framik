@@ -1,9 +1,10 @@
+import { INK } from "#lib/ink.ts";
+
 export const WIDTH = 800;
 export const HEIGHT = 480;
 export const MONO_FONT = "DejaVu Sans Mono, DejaVu Sans, monospace";
 
-// Measured panel colours (EPAPER_PALETTE in @framik/shared): exact matches dither to solid ink
-export const INK = { black: "#000000", white: "#ffffff", yellow: "#fff338", red: "#bf0000", blue: "#6440ff", green: "#438a1c" } as const;
+export { INK };
 
 // Wikimedia asks automated clients for a descriptive User-Agent
 export const USER_AGENT = "Framik (e-paper frame)";
@@ -11,10 +12,10 @@ export const USER_AGENT = "Framik (e-paper frame)";
 // DejaVu Sans Mono advance width per unit of font size
 const MONO_ADVANCE = 0.602;
 
-const escapeXml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+export const escapeXml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
 // DejaVu has no colour emoji: they would render as empty boxes
-const stripEmoji = (text: string) =>
+export const stripEmoji = (text: string) =>
 	text
 		.replace(/\p{Extended_Pictographic}|\u{FE0F}|\u{200D}/gu, "")
 		.replace(/\s+/g, " ")

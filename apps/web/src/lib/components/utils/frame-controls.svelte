@@ -63,8 +63,8 @@ async function handlePush() {
 			image: loadedImage,
 		});
 
-		if (error?.name) {
-			toast.error(error?.name);
+		if (error) {
+			toast.error(getErrorMessage(error));
 			isProcessing = false;
 			return;
 		}

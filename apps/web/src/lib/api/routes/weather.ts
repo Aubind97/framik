@@ -7,15 +7,21 @@ import { searchLocations } from "#lib/server/weather.ts";
 
 const logger = getLogger(["@framik", "api", "weather"]);
 
-export const weatherConfigSchema = t.Object({
+const locationFields = {
 	name: t.String({ minLength: 1, maxLength: 120 }),
 	region: t.String({ maxLength: 120 }),
 	country: t.String({ maxLength: 120 }),
 	latitude: t.Numeric({ minimum: -90, maximum: 90 }),
 	longitude: t.Numeric({ minimum: -180, maximum: 180 }),
+};
+export const locationSchema = t.Object(locationFields);
+
+const placeFields = {
+	...locationFields,
 	unit: t.Union([t.Literal("celsius"), t.Literal("fahrenheit")]),
-	forecast: t.Union([t.Literal("days"), t.Literal("hours"), t.Literal("none")]),
-});
+};
+export const placeConfigSchema = t.Object(placeFields);
+export const weatherConfigSchema = t.Object({ ...placeFields, forecast: t.Union([t.Literal("days"), t.Literal("hours"), t.Literal("none")]) });
 
 export const weatherRoutes = new Elysia({ prefix: "/weather" })
 	.get(

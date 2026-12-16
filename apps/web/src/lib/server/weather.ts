@@ -26,7 +26,7 @@ export async function searchLocations(query: string): Promise<WeatherLocation[]>
 	return results.map(({ name, admin1, country, latitude, longitude }) => ({ name, region: admin1 ?? "", country: country ?? "", latitude, longitude }));
 }
 
-export function fetchForecast(config: WeatherConfig): Promise<Forecast> {
+export function fetchForecast(config: Pick<WeatherConfig, "latitude" | "longitude" | "unit">): Promise<Forecast> {
 	const params = new URLSearchParams({
 		latitude: String(config.latitude),
 		longitude: String(config.longitude),
@@ -52,7 +52,7 @@ export function skyOf(code: number): Sky {
 }
 
 // Open-Meteo returns the place's wall time without an offset: read and format it as UTC so the server's zone never applies
-const wallTime = (time: string) => new Date(`${time}Z`);
+export const wallTime = (time: string) => new Date(`${time}Z`);
 
 // Greys dither into coloured noise on the six inks, so shading uses ink dots aligned to the panel's pixels
 const SHADES: Record<string, { tile: number; dots: [number, number, string][] }> = {
@@ -163,6 +163,16 @@ export function weatherIcon(code: number, isDay: boolean, x: number, y: number, 
 	return `<g transform="translate(${left} ${top}) scale(${size / 100})">${ICONS[skyOf(code)](isDay, { id: `icon-${left}-${top}`, size })}</g>`;
 }
 
+/** The current hour and the `count` hours after it. */
+export function nextHours({ current, hourly }: Forecast, count: number) {
+	const start = Math.max(
+		0,
+		hourly.time.findIndex((time) => time >= `${current.time.slice(0, 13)}:00`),
+	);
+	const end = start + count + 1;
+	return { times: hourly.time.slice(start, end), temperatures: hourly.temperature_2m.slice(start, end), rain: hourly.precipitation_probability.slice(start, end) };
+}
+
 const degrees = (value: number) => `${Math.round(value)}°`;
 const text = (x: number, y: number, size: number, content: string, extra = "") => `<text x="${x}" y="${y}" font-family="${SANS}" font-size="${size}"${extra}>${content}</text>`;
 
@@ -198,14 +208,8 @@ function dayCards({ daily }: Forecast, locale: string, top: number) {
 		.join("");
 }
 
-function hourlyChart({ current, hourly }: Forecast, locale: string, top: number) {
-	const start = Math.max(
-		0,
-		hourly.time.findIndex((time) => time >= `${current.time.slice(0, 13)}:00`),
-	);
-	const times = hourly.time.slice(start, start + HOURS + 1);
-	const temperatures = hourly.temperature_2m.slice(start, start + HOURS + 1);
-	const rain = hourly.precipitation_probability.slice(start, start + HOURS + 1);
+function hourlyChart(forecast: Forecast, locale: string, top: number) {
+	const { times, temperatures, rain } = nextHours(forecast, HOURS);
 	const chart = { left: 40, right: WIDTH - 72, top: top + 30, bottom: HEIGHT - 54 };
 	const step = (chart.right - chart.left) / HOURS;
 	const low = Math.min(...temperatures);
