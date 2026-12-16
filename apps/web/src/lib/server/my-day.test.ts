@@ -10,25 +10,28 @@ const FORECAST: Forecast = {
 	hourly: {
 		time: hours,
 		temperature_2m: hours.map((_, hour) => (hour === 20 ? 9 : hour === 28 ? -2 : 4)),
-		precipitation_probability: hours.map((_, hour) => (hour === 22 ? 70 : hour < 18 ? null : 0)),
+		precipitation_probability: hours.map((_, hour) => (hour === 22 ? 70 : hour === 10 || hour === 30 ? 95 : hour < 18 ? null : 0)),
 	},
-	daily: { time: [], weather_code: [], temperature_2m_max: [], temperature_2m_min: [] },
+	daily: { time: ["2026-12-16"], weather_code: [2], temperature_2m_max: [9.4], temperature_2m_min: [-2.2] },
 };
 const CONFIG: MyDayConfig = { name: "Paris", region: "", country: "France", latitude: 48.85, longitude: 2.35, unit: "celsius" };
 const goal = (id: string, values: Partial<Goal> = {}): Goal => ({ id, name: id, color: "red", days: {}, ...values });
 
 describe("renderMyDaySvg", () => {
-	test("shows the place's date, temperatures, hours across midnight and the rain peak", () => {
+	test("shows the place's date, the temperature with its range, and the chance of rain left today", () => {
 		const svg = renderMyDaySvg(CONFIG, FORECAST, []);
-		for (const label of ["WEDNESDAY", "16 December", "0°", "9°", "-2°", "Now", "19h", "01h", "04h", "70%"]) expect(svg).toContain(`>${label}<`);
+		for (const label of ["WEDNESDAY", "16 December", "0°", "-2°", "9°", "70%"]) expect(svg).toContain(`>${label}<`);
 		expect(svg).not.toContain("-0°");
 		expect(svg).toContain("Add your goals in Framik");
 	});
 
-	test("uses a 12-hour clock with Fahrenheit", () => {
-		const svg = renderMyDaySvg({ ...CONFIG, unit: "fahrenheit" }, FORECAST, []);
-		expect(svg).toContain(">December 16<");
-		expect(svg).toContain(">7 PM<");
+	test("hides the rain badge on a dry day", () => {
+		const hourly = { ...FORECAST.hourly, precipitation_probability: hours.map(() => 5) };
+		expect(renderMyDaySvg(CONFIG, { ...FORECAST, hourly }, [])).not.toContain("%<");
+	});
+
+	test("writes the date the American way with Fahrenheit", () => {
+		expect(renderMyDaySvg({ ...CONFIG, unit: "fahrenheit" }, FORECAST, [])).toContain(">December 16<");
 	});
 
 	test("counts the days done since Monday and ignores future ones", () => {
@@ -39,8 +42,10 @@ describe("renderMyDaySvg", () => {
 	});
 
 	test("draws unknown days with dots and days explicitly not done in white", () => {
-		const tiles = (days: Goal["days"]) => renderMyDaySvg(CONFIG, FORECAST, [goal("sport", { days })]).match(/fill="url\(#empty-day\)"/g)?.length ?? 0;
-		expect(tiles({}) - tiles({ "2026-12-15": false })).toBe(1);
+		const dotted = (pattern: string, days: Goal["days"]) => renderMyDaySvg(CONFIG, FORECAST, [goal("sport", { days })]).split(`fill="url(#${pattern})"`).length - 1;
+		expect(dotted("empty-day", {}) - dotted("empty-day", { "2026-12-15": false })).toBe(1);
+		expect(dotted("empty-square", {})).toBe(7);
+		expect(dotted("empty-square", { "2026-12-15": false, "2026-12-16": true, "2026-12-17": true })).toBe(5);
 	});
 
 	test("fits long names and escapes them", () => {

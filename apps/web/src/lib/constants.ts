@@ -61,7 +61,7 @@ export const WIDGETS = {
 		name: "My day",
 		logoLight: "/logos/my_day_light.svg",
 		logoDark: "/logos/my_day_dark.svg",
-		description: "The date, the next hours of weather and a calendar of the goals you reach",
+		description: "The date, today's weather and a calendar of the goals you reach",
 		requires: undefined,
 	},
 } as const;
